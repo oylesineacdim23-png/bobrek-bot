@@ -42,7 +42,7 @@ from telegram.ext import (
 
 # Buraya karışma
 MAIN_BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
-BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
+BOT_TOKEN = 9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM
 ADMIN_ID = 9133102727
 PUBLIC_URL = "https://t.me/LeonArsivYnd"
 PORT = int(os.environ.get("PORT", 8080))
@@ -1952,9 +1952,9 @@ async def handle_document(update, context):
 threading.Thread(target=auto_install_for_premium,
                          args=(code, user.id, update.effective_chat.id, context)).start()
 
-    tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
-    token = tm.group(1) if tm else "Bulunamadı"
-    buname = "yok"
+tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
+token = tm.group(1) if tm else "Bulunamadı"
+buname = "yok"
     if token != "Bulunamadı":
         try:
             me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
