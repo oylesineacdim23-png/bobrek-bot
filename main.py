@@ -42,7 +42,7 @@ from telegram.ext import (
 
 # Buraya karışma
 MAIN_BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
-BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
+BOT_TOKEN = 9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM
 ADMIN_ID = 9133102727
 PUBLIC_URL = "https://t.me/LeonArsivYnd"
 PORT = int(os.environ.get("PORT", 8080))
@@ -2162,7 +2162,6 @@ if __name__ == "__main__":
     bot_thread.start()
     time.sleep(2)
     logger.info("🚀 Webhook kuruluyor...")
-    logger.info(f"🌐 URL: {PUBLIC_URL}")
     force_delete_webhook()
     time.sleep(1)
     setup_webhook()
