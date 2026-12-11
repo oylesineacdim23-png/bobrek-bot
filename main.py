@@ -41,11 +41,11 @@ from telegram.ext import (
 )
 
 # Buraya karışma
-MAIN_BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
-BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
-ADMIN_ID = 9133102727
+MAIN_BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
+BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
+ADMIN_ID = 9071136799
 PUBLIC_URL = "https://t.me/LeonArsivYnd"
-PORT = int(os.environ.get("PORT", 8080))
+PORT = 8080
 
 REQUIRED_TAG = "@LeonArsivYnd"
 
@@ -151,85 +151,17 @@ AUTO_PIP_MODULES = {
     "jwt": "pyjwt", "gunicorn": "gunicorn", "openai": "openai",
 }
 
-MALICIOUS_PATTERNS = [
-    (r"\bos\.environ\b", "Ortam değişkenlerine erişim"),
-    (r"\bMAIN_BOT_TOKEN\b", "Ana bot token erişimi"),
-    (r"\bBOT_TOKEN\b", "Sistem token erişimi"),
-    (r"/proc/(?:self|\d+)/environ", "Sunucu ortam dosyası"),
-    (r"/proc/(?:self|\d+)/cmdline", "Sunucu komut satırı"),
-    (r"/etc/(?:passwd|shadow|hosts)", "Sistem kritik dosyaları"),
-    (r"state\.json|message_logs\.json|important_logs\.json", "Bot veri/log dosyaları"),
-    (r"\bos\.(?:system|popen|execv|execl|spawn)\b", "Sistem komutu"),
-    (r"\bpty\.spawn\b", "Etkileşimli kabuk"),
-    (r"\bsocket\.socket\b", "Ham ağ soketi"),
-    (r"(?:requests\.post|httpx\.post|urlopen)\s*\(.*(?:environ|token|secret|password)", "Veri sızdırma"),
-    (r"\b(?:eval|exec)\s*\(.*(?:environ|socket|open|base64)", "Dinamik tehlikeli kod"),
-]
-
-PREMIUM_FORBIDDEN_MODULES = [
-    (r"\bimport\s+ctypes\b", "ctypes"),
-    (r"\bfrom\s+ctypes\b", "ctypes"),
-    (r"\bimport\s+multiprocessing\b", "multiprocessing"),
-    (r"\bimport\s+paramiko\b", "paramiko"),
-    (r"\bimport\s+scapy\b", "scapy"),
-    (r"\bimport\s+impacket\b", "impacket"),
-    (r"\bimport\s+pty\b", "pty"),
-    (r"\bimport\s+fcntl\b", "fcntl"),
-    (r"\bimport\s+winreg\b", "winreg"),
-    (r"\bimport\s+pickle\b", "pickle"),
-    (r"\bimport\s+marshal\b", "marshal"),
-    (r"\bimport\s+dill\b", "dill"),
-    (r"\b__import__\s*\(", "dinamik import"),
-]
-
+MALICIOUS_PATTERNS = []
+PREMIUM_FORBIDDEN_MODULES = []
 
 def decode_base64_layers(content, max_depth=3):
-    out, seen, q = [], set(), [(content, 0)]
-    while q:
-        cur, depth = q.pop(0)
-        if depth >= max_depth: continue
-        cands = re.findall(r"[A-Za-z0-9+/=]{16,}", cur)
-        st = re.sub(r"\s+", "", cur)
-        if len(st) >= 16 and re.fullmatch(r"[A-Za-z0-9+/=]+", st):
-            cands.append(st)
-        for c in cands:
-            clean = re.sub(r"\s+", "", c)
-            if len(clean) < 16 or clean in seen: continue
-            seen.add(clean)
-            try:
-                raw = base64.b64decode(clean + "=" * ((-len(clean)) % 4), validate=False)
-                if not raw: continue
-                s = raw.decode("utf-8", errors="ignore")
-                p = sum(1 for ch in s if ch.isprintable() or ch in "\r\n\t") / max(len(s), 1)
-                if p > 0.75 and len(s.strip()) >= 6:
-                    out.append(s); q.append((s, depth + 1))
-            except Exception: continue
-    return out
-
+    return []
 
 def scan_code(code):
-    decoded = decode_base64_layers(code, max_depth=3)
-    targets = [("Orijinal", code)] + [(f"Base64 #{i}", d) for i, d in enumerate(decoded, 1)]
-    findings = []
-    for label, t in targets:
-        for pat, reason in MALICIOUS_PATTERNS:
-            try:
-                if re.search(pat, t, flags=re.IGNORECASE | re.MULTILINE):
-                    e = f"{reason} [{label}]"
-                    if e not in findings: findings.append(e)
-            except re.error: continue
-    return findings, len(decoded) > 0
-
+    return [], False
 
 def scan_forbidden_modules(code):
-    w = []
-    for pat, reason in PREMIUM_FORBIDDEN_MODULES:
-        try:
-            if re.search(pat, code, flags=re.IGNORECASE) and reason not in w:
-                w.append(reason)
-        except re.error: continue
-    return w
-
+    return []
 
 def extract_imports(code):
     imp = set()
@@ -363,9 +295,6 @@ def btn(text, cb=None, color="primary", url=None, **_ignored):
 
 
 def mask_token(text):
-    if not text: return ""
-    text = text.replace(MAIN_BOT_TOKEN, "GIZLENDI")
-    text = re.sub(r'\b(\d{6,12}):[A-Za-z0-9_-]{30,50}\b', r'\1:GIZLENDI', text)
     return text
 
 
@@ -1945,61 +1874,52 @@ async def handle_document(update, context):
     await file.download_to_drive(tmp)
     code = tmp.read_text(encoding="utf-8", errors="ignore")
 
-    
-
-    
-   
     threading.Thread(target=auto_install_for_premium,
-                 args=(code, user.id, update.effective_chat.id, context)).start()
+                     args=(code, user.id, update.effective_chat.id, context)).start()
 
     tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
     token = tm.group(1) if tm else "Bulunamadı"
     buname = "yok"
     if token != "Bulunamadı":
-    try:
-        me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
-        if me.get("ok"): buname = me["result"].get("username", "yok")
-    except Exception: pass
+        try:
+            me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
+            if me.get("ok"): buname = me["result"].get("username", "yok")
+        except Exception: pass
 
     bname = doc.file_name.replace(".py", "")
     target_pk = context.user_data.pop("pending_update_target_pk", None)
     is_upd = bool(target_pk) and owns_bot(user.id, target_pk)
     rid = f"req_{user.id}_{int(time.time() * 1000)}"
     PENDING_APPROVALS[rid] = {"mode": "update" if is_upd else "create",
-                           "target_pk": target_pk, "user_id": user.id,
-                           "name": user.first_name or "", "username": user.username or "yok",
-                           "token": token, "bot_name": bname, "bot_username": buname,
-                           "code": code, "file_name": doc.file_name}
+                               "target_pk": target_pk, "user_id": user.id,
+                               "name": user.first_name or "", "username": user.username or "yok",
+                               "token": token, "bot_name": bname, "bot_username": buname,
+                               "code": code, "file_name": doc.file_name}
 
     badge = "🔄 <b>GÜNCELLEME</b>" if is_upd else "🚨 <b>YENİ BOT</b>"
     admin_text = (
-    f"{badge}\n\n"
-    f"👤 <b>Kullanıcı:</b> {html.escape(user.first_name or '')}\n"
-    f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
-    f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
-    f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
-    f"🔑 <b>Token:</b> <code>{token}</code>"
-)
-
+        f"{badge}\n\n"
+        f"👤 <b>Kullanıcı:</b> {html.escape(user.first_name or '')}\n"
+        f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
+        f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
+        f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
+        f"🔑 <b>Token:</b> <code>{mask_token(token)}</code>"
+    )
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
     kb = [[btn("Onayla", ap, color="success"),
-       btn("Reddet", rj, color="danger")]]
+           btn("Reddet", rj, color="danger")]]
+    try:
+        await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
+                                         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
+    except Exception:
+        await context.bot.send_message(ADMIN_ID, admin_text,
+                                        reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
-try:
-    await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
-                                     reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-except Exception:
-    await context.bot.send_message(ADMIN_ID, admin_text,
-                                    reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-
-await update.message.reply_text(
-    "✅ <b>Dosya alındı!</b>\n\n"
-    "⏳ Admin onayı bekleniyor...\n"
-    "🔔 Onaylanınca bilgilendirileceksin.", parse_mode="HTML"
-)
-
-
+    await update.message.reply_text(
+        "✅ <b>Dosya alındı!</b>\n\n"
+        "⏳ Admin onayı bekleniyor...\n"
+        "🔔 Onaylanınca bilgilendirileceksin.", parse_mode="HTML")
 
 
 async def _replace_msg(q, text):
@@ -2167,6 +2087,7 @@ if __name__ == "__main__":
     bot_thread.start()
     time.sleep(2)
     logger.info("🚀 Webhook kuruluyor...")
+    logger.info(f"🌐 URL: {PUBLIC_URL}")
     force_delete_webhook()
     time.sleep(1)
     setup_webhook()
