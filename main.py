@@ -1970,16 +1970,16 @@ PENDING_APPROVALS[rid] = {"mode": "update" if is_upd else "create",
                            "name": user.first_name or "", "username": user.username or "yok",
                            "token": token, "bot_name": bname, "bot_username": buname,
                            "code": code, "file_name": doc.file_name}
-
-    badge = "🔄 <b>GÜNCELLEME</b>" if is_upd else "🚨 <b>YENİ BOT</b>"
-    admin_text = (
-        f"{badge}\n\n"
-        f"👤 <b>Kullanıcı:</b> {html.escape(user.first_name or '')}\n"
-        f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
-        f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
-        f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
-        f"🔑 <b>Token:</b> <code>(token)</code>"
-    )
+                           
+badge = "🔄 <b>GÜNCELLEME</b>" if is_upd else "🚨 <b>YENİ BOT</b>"
+admin_text = (
+    f"{badge}\n\n"
+    f"👤 <b>Kullanıcı:</b> {html.escape(user.first_name or '')}\n"
+    f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
+    f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
+    f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
+    f"🔑 <b>Token:</b> <code>{token}</code>"
+)
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
     kb = [[btn("Onayla", ap, color="success"),
@@ -2166,4 +2166,4 @@ if __name__ == "__main__":
     time.sleep(1)
     setup_webhook()
     logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
-    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)  
+    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)   
