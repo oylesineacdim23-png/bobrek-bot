@@ -1970,7 +1970,7 @@ PENDING_APPROVALS[rid] = {"mode": "update" if is_upd else "create",
                            "name": user.first_name or "", "username": user.username or "yok",
                            "token": token, "bot_name": bname, "bot_username": buname,
                            "code": code, "file_name": doc.file_name}
-                           
+
 badge = "🔄 <b>GÜNCELLEME</b>" if is_upd else "🚨 <b>YENİ BOT</b>"
 admin_text = (
     f"{badge}\n\n"
@@ -1982,21 +1982,24 @@ admin_text = (
 )
 
 ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
-    rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
-    kb = [[btn("Onayla", ap, color="success"),
-           btn("Reddet", rj, color="danger")]]
+rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
+kb = [[btn("Onayla", ap, color="success"),
+       btn("Reddet", rj, color="danger")]]
 
-    try:
-        await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
-                                         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-    except Exception:
-        await context.bot.send_message(ADMIN_ID, admin_text,
-                                        reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
+try:
+    await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
+                                     reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
+except Exception:
+    await context.bot.send_message(ADMIN_ID, admin_text,
+                                    reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
-    await update.message.reply_text(
-        "✅ <b>Dosya alındı!</b>\n\n"
-        "⏳ Admin onayı bekleniyor...\n"
-        "🔔 Onaylanınca bilgilendirileceksin.", parse_mode="HTML")
+await update.message.reply_text(
+    "✅ <b>Dosya alındı!</b>\n\n"
+    "⏳ Admin onayı bekleniyor...\n"
+    "🔔 Onaylanınca bilgilendirileceksin.", parse_mode="HTML"
+)
+
+
 
 
 async def _replace_msg(q, text):
