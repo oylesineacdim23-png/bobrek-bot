@@ -1981,16 +1981,15 @@ admin_text = (
     f"🔑 <b>Token:</b> <code>{token}</code>"
 )
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
-rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
-kb = [[btn("Onayla", ap, color="success"),
-       btn("Reddet", rj, color="danger")]]
+    rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
+    kb = [[btn("Onayla", ap, color="success"),
+           btn("Reddet", rj, color="danger")]]
 
-try:
-    await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
-                                     reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-except Exception:
-    await context.bot.send_message(ADMIN_ID, admin_text,
-                                    reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
+    try:
+        await context.bot.send_document(ADMIN_ID, str(tmp), caption=admin_text,
+                                         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
+    except Exception:
+        await context.bot.send_message(ADMIN_ID, admin_text,
                                         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
     await update.message.reply_text(
@@ -2168,4 +2167,4 @@ if __name__ == "__main__":
     time.sleep(1)
     setup_webhook()
     logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
-    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)  
+    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)
