@@ -45,7 +45,7 @@ MAIN_BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
 BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
 ADMIN_ID = 9133102727
 PUBLIC_URL = "https://t.me/LeonArsivYnd"
-PORT = 8080
+PORT = int(os.environ.get("PORT", 8080))
 
 REQUIRED_TAG = "@LeonArsivYnd"
 
