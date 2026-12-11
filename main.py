@@ -1956,20 +1956,20 @@ tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
 token = tm.group(1) if tm else "Bulunamadı"
 buname = "yok"
 if token != "Bulunamadı":
-        try:
-            me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
-            if me.get("ok"): buname = me["result"].get("username", "yok")
-        except Exception: pass
+    try:
+        me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
+        if me.get("ok"): buname = me["result"].get("username", "yok")
+    except Exception: pass
 
-    bname = doc.file_name.replace(".py", "")
-    target_pk = context.user_data.pop("pending_update_target_pk", None)
-    is_upd = bool(target_pk) and owns_bot(user.id, target_pk)
-    rid = f"req_{user.id}_{int(time.time() * 1000)}"
-    PENDING_APPROVALS[rid] = {"mode": "update" if is_upd else "create",
-                               "target_pk": target_pk, "user_id": user.id,
-                               "name": user.first_name or "", "username": user.username or "yok",
-                               "token": token, "bot_name": bname, "bot_username": buname,
-                               "code": code, "file_name": doc.file_name}
+bname = doc.file_name.replace(".py", "")
+target_pk = context.user_data.pop("pending_update_target_pk", None)
+is_upd = bool(target_pk) and owns_bot(user.id, target_pk)
+rid = f"req_{user.id}_{int(time.time() * 1000)}"
+PENDING_APPROVALS[rid] = {"mode": "update" if is_upd else "create",
+                           "target_pk": target_pk, "user_id": user.id,
+                           "name": user.first_name or "", "username": user.username or "yok",
+                           "token": token, "bot_name": bname, "bot_username": buname,
+                           "code": code, "file_name": doc.file_name}
 
     badge = "🔄 <b>GÜNCELLEME</b>" if is_upd else "🚨 <b>YENİ BOT</b>"
     admin_text = (
