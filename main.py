@@ -1980,7 +1980,8 @@ admin_text = (
     f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
     f"🔑 <b>Token:</b> <code>{token}</code>"
 )
-    ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
+
+ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
     kb = [[btn("Onayla", ap, color="success"),
            btn("Reddet", rj, color="danger")]]
