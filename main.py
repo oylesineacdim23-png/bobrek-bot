@@ -15,8 +15,8 @@ import platform
 import zipfile
 import secrets
 from pathlib import Path
-from flask import Flask, request, Response
 
+# Flask ve waitress kaldırıldı, saf polling için gerek yok
 
 def ensure_dependencies():
     required = {"pip": "pip", "socks": "PySocks", "telegram": "python-telegram-bot>=21.6",
@@ -30,10 +30,8 @@ def ensure_dependencies():
             except Exception:
                 pass
 
-
 ensure_dependencies()
 
-from waitress import serve
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
@@ -44,8 +42,7 @@ from telegram.ext import (
 MAIN_BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 ADMIN_ID = 9071136799
-PUBLIC_URL = "https://t.me/LeonArsivYnd"
-PORT = 8080
+PORT = int(os.environ.get("PORT", 8080)) # Render kızmazsa diye dursun
 
 REQUIRED_TAG = "@LeonArsivYnd"
 
@@ -61,7 +58,6 @@ RATE_LIMIT_WINDOW = 2
 PREMIUM_TRIAL_HOURS = 24
 REFERRAL_BONUS_DAYS = 3
 
-
 class SensitiveFilter(logging.Filter):
     def filter(self, record):
         try:
@@ -74,11 +70,9 @@ class SensitiveFilter(logging.Filter):
             pass
         return True
 
-
 logging.basicConfig(format='%(asctime)s - %(levelname)s - %(message)s', level=logging.INFO)
 logger = logging.getLogger(__name__)
 logger.addFilter(SensitiveFilter())
-
 
 def resolve_data_dir():
     candidates = [Path("/data"), Path("/mnt/data"), Path("/app/data"),
@@ -97,16 +91,7 @@ def resolve_data_dir():
     fb = Path("/tmp/data"); fb.mkdir(parents=True, exist_ok=True)
     return fb
 
-
 DATA_DIR = resolve_data_dir()
-
-try:
-    _s = os.statvfs(str(DATA_DIR))
-    _t = (_s.f_blocks * _s.f_frsize) / (1024**3)
-    _f = (_s.f_bavail * _s.f_frsize) / (1024**3)
-    logger.info(f"💾 Disk: {DATA_DIR} | {_t:.2f} GB toplam / {_f:.2f} GB boş")
-except Exception:
-    pass
 
 STATE_FILE = DATA_DIR / "state.json"
 MESSAGE_LOGS_FILE = DATA_DIR / "message_logs.json"
@@ -174,7 +159,6 @@ def extract_imports(code):
         if mod: imp.add(mod)
     return imp
 
-
 def auto_install_for_premium(code, user_id, chat_id, context):
     imports = extract_imports(code)
     to_install = []
@@ -205,7 +189,6 @@ def auto_install_for_premium(code, user_id, chat_id, context):
                 context.bot.send_message(chat_id, f"⚠️ <b>Yüklenemeyenler</b>\n<code>{', '.join(fail)}</code>", parse_mode="HTML"), bot_loop)
     except Exception: pass
 
-
 def load_state():
     default = {"users": {}, "premium": {}, "banned": [], "maintenance": False,
                "active_bots": {}, "violations": {}, "trial_used": {},
@@ -219,18 +202,14 @@ def load_state():
         except Exception: pass
     return default
 
-
 def save_state():
     try: STATE_FILE.write_text(json.dumps(global_state, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception: pass
 
-
 global_state = load_state()
 running_procs = {}
-application = Application.builder().token(BOT_TOKEN).updater(None).build()
+application = Application.builder().token(BOT_TOKEN).build() # updater(None) kaldırıldı, polling için gerekli
 bot_loop = asyncio.new_event_loop()
-flask_app = Flask(__name__)
-
 
 def has_required_tag(user):
     if not user: return False
@@ -244,11 +223,9 @@ def has_required_tag(user):
         if n.startswith(tag) or n.endswith(tag): return True
     return False
 
-
 def current_display_name(user):
     n = (user.first_name or "") + (" " + user.last_name if user.last_name else "")
     return n.strip() or "(boş)"
-
 
 def check_rate_limit(user_id, action="default", window=None):
     now = time.time()
@@ -263,7 +240,6 @@ def check_rate_limit(user_id, action="default", window=None):
             if RATE_LIMITS[k] < cutoff: del RATE_LIMITS[k]
     return True
 
-
 def audit_log(admin_id, action, details=""):
     try:
         logs = []
@@ -273,7 +249,6 @@ def audit_log(admin_id, action, details=""):
                      "action": action, "details": details[:500]})
         AUDIT_LOG_FILE.write_text(json.dumps(logs[-1000:], ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception: pass
-
 
 def btn(text, cb=None, color="primary", url=None, **_ignored):
     global STYLE_SUPPORTED
@@ -287,16 +262,13 @@ def btn(text, cb=None, color="primary", url=None, **_ignored):
         try: return InlineKeyboardButton(**kw, style=style_val)
         except TypeError:
             STYLE_SUPPORTED = False
-            logger.warning("⚠️ Bu sürüm 'style' desteklemiyor, normal buton kullanılıyor.")
         except Exception: STYLE_SUPPORTED = False
     try: return InlineKeyboardButton(**kw)
     except Exception:
         return InlineKeyboardButton(text=text, callback_data=cb or "noop", url=url) if not url else InlineKeyboardButton(text=text, url=url)
 
-
 def mask_token(text):
     return text
-
 
 def is_premium(uid): return global_state["premium"].get(str(uid), 0) > time.time()
 def is_banned(uid): return str(uid) in global_state.get("banned", [])
@@ -304,13 +276,11 @@ def is_owner(uid):
     try: return int(uid) == int(ADMIN_ID)
     except Exception: return False
 
-
 def owns_bot(user_id, pk):
     if is_owner(user_id): return True
     info = running_procs.get(pk) or global_state.get("active_bots", {}).get(pk)
     if not info: return False
     return str(info.get("user_id", "")) == str(user_id)
-
 
 def format_uptime(started_ts):
     sec = max(0, int(time.time() - started_ts))
@@ -319,7 +289,6 @@ def format_uptime(started_ts):
     if h > 0: return f"{h}s {d}d"
     return f"{d}d {s}sn"
 
-
 def premium_remaining(uid):
     exp = global_state["premium"].get(str(uid), 0)
     rem = max(0, int(exp - time.time()))
@@ -327,7 +296,6 @@ def premium_remaining(uid):
     d, s = divmod(rem, 86400); h, _ = divmod(s, 3600)
     if d > 0: return f"{d} gün {h} saat"
     return f"{h} saat"
-
 
 def log_user_message(user, text):
     if not user or not text: return
@@ -341,20 +309,8 @@ def log_user_message(user, text):
         MESSAGE_LOGS_FILE.write_text(json.dumps(logs[-500:], ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception: pass
 
-
-def log_security(data):
-    try:
-        logs = []
-        if SECURITY_LOG_FILE.exists():
-            logs = json.loads(SECURITY_LOG_FILE.read_text(encoding="utf-8"))
-        logs.append({"time": time.strftime("%d.%m.%Y %H:%M:%S"), **data})
-        SECURITY_LOG_FILE.write_text(json.dumps(logs[-300:], ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception: pass
-
-
 def generate_ref_code(user_id):
     return "NX" + str(user_id)[-4:] + secrets.token_hex(3).upper()
-
 
 def get_or_create_ref_code(user_id):
     refs = global_state.get("referrals", {})
@@ -366,7 +322,6 @@ def get_or_create_ref_code(user_id):
     global_state["referrals"] = refs
     save_state()
     return code
-
 
 def health_check():
     while True:
@@ -393,9 +348,7 @@ def health_check():
         except Exception: pass
         time.sleep(60)
 
-
 threading.Thread(target=health_check, daemon=True).start()
-
 
 async def check_membership(user_id, use_cache=True):
     uid = str(user_id); now = time.time()
@@ -417,73 +370,9 @@ async def check_membership(user_id, use_cache=True):
     MEMBERSHIP_CACHE[uid] = {"ok": ok, "ts": now}
     return ok
 
-
 def invalidate_membership_cache(uid=None):
     if uid is None: MEMBERSHIP_CACHE.clear()
     else: MEMBERSHIP_CACHE.pop(str(uid), None)
-
-
-def get_webhook_url():
-    return f"{PUBLIC_URL}/webhook/{MAIN_BOT_TOKEN}"
-
-
-def force_delete_webhook():
-    try:
-        requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook",
-                      json={"drop_pending_updates": True}, timeout=10)
-    except Exception: pass
-
-
-def setup_webhook():
-    target = get_webhook_url()
-    try:
-        info = requests.get(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/getWebhookInfo", timeout=10).json()
-        if info.get("result", {}).get("url", "") == target:
-            logger.info(f"✅ Webhook zaten doğru: {target}"); return True
-    except Exception: pass
-    try:
-        force_delete_webhook(); time.sleep(1)
-        res = requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/setWebhook",
-            json={"url": target, "drop_pending_updates": True, "max_connections": 40,
-                  "allowed_updates": ["message", "callback_query", "pre_checkout_query"]},
-            timeout=15).json()
-        if res.get("ok"):
-            logger.info(f"✅ Webhook kuruldu: {target}"); return True
-        logger.error(f"❌ Webhook hatası: {res}")
-    except Exception as e: logger.error(f"Webhook exception: {e}")
-    return False
-
-
-def webhook_watchdog():
-    while True:
-        try:
-            target = get_webhook_url()
-            info = requests.get(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/getWebhookInfo", timeout=10).json()
-            if info.get("ok") and info.get("result", {}).get("url", "") != target:
-                setup_webhook()
-        except Exception: pass
-        time.sleep(300)
-
-
-threading.Thread(target=webhook_watchdog, daemon=True).start()
-
-
-@flask_app.route("/", methods=["GET"])
-def health(): return "OK", 200
-
-
-@flask_app.route(f"/webhook/{BOT_TOKEN}", methods=["POST"])
-def webhook():
-    try:
-        req = request.get_json(force=True)
-        upd = Update.de_json(req, application.bot)
-        if upd:
-            asyncio.run_coroutine_threadsafe(application.update_queue.put(upd), bot_loop)
-        return Response("OK", status=200)
-    except Exception as e:
-        logger.error(f"Webhook exception: {e}")
-        return Response("OK", status=200)
-
 
 def start_bot_process(user_id, bot_token, code_content, bot_name="Bot", username="yok",
                        file_name="bot.py", u_name="", proc_key=None, env_vars=None):
@@ -520,7 +409,6 @@ def start_bot_process(user_id, bot_token, code_content, bot_name="Bot", username
     save_state()
     return proc_key
 
-
 def stop_bot_process(proc_key, remove_state=True):
     if proc_key in running_procs:
         p = running_procs[proc_key]["proc"]
@@ -533,7 +421,6 @@ def stop_bot_process(proc_key, remove_state=True):
             del global_state["active_bots"][proc_key]; save_state()
         return True
     return False
-
 
 def restart_bot_process(proc_key):
     info = running_procs.get(proc_key) or global_state.get("active_bots", {}).get(proc_key)
@@ -553,14 +440,11 @@ def restart_bot_process(proc_key):
         running_procs[new_pk]["crashes"] = crashes
     return new_pk
 
-
 def get_user_bot_count(uid):
     return len([k for k in running_procs if k.startswith(str(uid) + "_")])
 
-
 def get_user_bot_limit(uid):
     return PREMIUM_BOT_LIMIT if is_premium(uid) else STANDARD_BOT_LIMIT
-
 
 async def send_name_tag_message(update, context):
     user = update.effective_user
@@ -590,7 +474,6 @@ async def send_name_tag_message(update, context):
     else:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
-
 async def check_tag_callback(update, context):
     q = update.callback_query
     await q.answer("🔍 Kontrol ediliyor...")
@@ -598,7 +481,6 @@ async def check_tag_callback(update, context):
         await show_main_menu(update, context)
     else:
         await q.answer(f"⚠️ Hala {REQUIRED_TAG} etiketi yok!\n\nİsmine ekleyip tekrar dene.", show_alert=True)
-
 
 async def tag_status_callback(update, context):
     q = update.callback_query
@@ -621,7 +503,6 @@ async def tag_status_callback(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def send_join_message(update, context):
     kb = [[btn(f"{ch['name']}", color="primary", url=ch["link"])] for ch in REQUIRED_CHANNELS]
     kb.append([btn("Kontrol Et", "check_join", color="success")])
@@ -640,7 +521,6 @@ async def send_join_message(update, context):
     else:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
-
 async def check_join_callback(update, context):
     q = update.callback_query
     await q.answer("🔍 Kontrol ediliyor...")
@@ -649,7 +529,6 @@ async def check_join_callback(update, context):
         await show_main_menu(update, context)
     else:
         await q.answer("⚠️ Lütfen önce kanala katılın!", show_alert=True)
-
 
 async def show_main_menu(update, context):
     user = update.effective_user
@@ -718,7 +597,6 @@ async def show_main_menu(update, context):
             try: await update.callback_query.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
             except Exception: pass
 
-
 async def start_command(update, context):
     logger.info(f"/start -> {update.effective_user.id} (@{update.effective_user.username})")
     if global_state.get("maintenance") and update.effective_user.id != ADMIN_ID:
@@ -735,7 +613,6 @@ async def start_command(update, context):
         apply_referral(update.effective_user.id, ref_code, context)
 
     await show_main_menu(update, context)
-
 
 def apply_referral(new_user_id, ref_code, context):
     refs = global_state.get("referrals", {})
@@ -761,7 +638,6 @@ def apply_referral(new_user_id, ref_code, context):
                 f"📊 Toplam davet: <b>{ref_count[str(referrer)]}</b>",
                 parse_mode="HTML"), bot_loop)
     except Exception: pass
-
 
 async def help_menu(update, context):
     q = update.callback_query
@@ -800,7 +676,6 @@ async def help_menu(update, context):
     else:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
 
-
 async def about_menu(update, context):
     q = update.callback_query
     await q.answer()
@@ -830,7 +705,6 @@ async def about_menu(update, context):
     kb = [[btn("Geri", "back_start", color="danger")]]
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
-
 
 async def my_profile(update, context):
     q = update.callback_query
@@ -872,7 +746,6 @@ async def my_profile(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def upload_help(update, context):
     q = update.callback_query
     await q.answer()
@@ -902,7 +775,6 @@ async def upload_help(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def templates_menu(update, context):
     q = update.callback_query
     await q.answer()
@@ -923,7 +795,6 @@ async def templates_menu(update, context):
           [btn("Geri", "upload_help", color="danger")]]
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
-
 
 TEMPLATES = {
     "tmpl_echo": '''from telegram import Update
@@ -983,7 +854,6 @@ if __name__ == "__main__":
 ''',
 }
 
-
 async def template_download(update, context):
     q = update.callback_query
     tmpl = q.data
@@ -1001,7 +871,6 @@ async def template_download(update, context):
     finally:
         try: tmp.unlink(missing_ok=True)
         except Exception: pass
-
 
 async def premium_features_view(update, context):
     q = update.callback_query
@@ -1041,11 +910,9 @@ async def premium_features_view(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def myid_command(update, context):
     await update.message.reply_text(
         f"🆔 <b>Telegram ID:</b> <code>{update.effective_user.id}</code>", parse_mode="HTML")
-
 
 async def premium_status_command(update, context):
     uid = str(update.effective_user.id)
@@ -1058,7 +925,6 @@ async def premium_status_command(update, context):
     else:
         text = "👤 <b>Premium yok</b>\n\n💎 Premium için /start → Premium Al"
     await update.message.reply_text(text, parse_mode="HTML")
-
 
 async def trial_command(update, context):
     user = update.effective_user
@@ -1078,7 +944,6 @@ async def trial_command(update, context):
         f"⏱ Süre: <b>{PREMIUM_TRIAL_HOURS} saat</b>\n"
         f"🎉 Tüm premium özellikler açıldı!", parse_mode="HTML")
 
-
 async def ref_command(update, context):
     user = update.effective_user
     uid = str(user.id)
@@ -1096,7 +961,6 @@ async def ref_command(update, context):
         f"┗ Her <b>3</b> davette <b>{REFERRAL_BONUS_DAYS} gün premium!</b>\n\n"
         "💎 Linkini paylaş, premium kazan!", parse_mode="HTML")
 
-
 async def etiket_command(update, context):
     user = update.effective_user
     name = current_display_name(user)
@@ -1112,7 +976,6 @@ async def etiket_command(update, context):
         f"{'🎉 Botu kullanabilirsin!' if ok else '⚠️ Lütfen ismine etiket ekle!'}"
     )
     await update.message.reply_text(text, parse_mode="HTML")
-
 
 async def redeem_command(update, context):
     user = update.effective_user
@@ -1142,18 +1005,15 @@ async def redeem_command(update, context):
         f"🎉 <b>Kupon Kullanıldı!</b>\n\n"
         f"💎 <b>{days} gün</b> premium hesabınıza eklendi!", parse_mode="HTML")
 
-
 def load_coupons():
     if COUPONS_FILE.exists():
         try: return json.loads(COUPONS_FILE.read_text(encoding="utf-8"))
         except Exception: return {}
     return {}
 
-
 def save_coupons(c):
     try: COUPONS_FILE.write_text(json.dumps(c, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception: pass
-
 
 async def admin_panel(update, context):
     q = update.callback_query
@@ -1191,7 +1051,6 @@ async def admin_panel(update, context):
     ]
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
-
 
 async def stats_view(update, context):
     q = update.callback_query
@@ -1231,7 +1090,6 @@ async def stats_view(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_panel", color="danger")]]), parse_mode="HTML")
     except Exception: pass
 
-
 async def toggle_maintenance_callback(update, context):
     q = update.callback_query
     await q.answer()
@@ -1241,7 +1099,6 @@ async def toggle_maintenance_callback(update, context):
     audit_log(q.from_user.id, "toggle_maintenance", str(global_state["maintenance"]))
     await admin_panel(update, context)
 
-
 async def ban_user_menu(update, context):
     q = update.callback_query; await q.answer()
     if not is_owner(q.from_user.id): return
@@ -1249,7 +1106,6 @@ async def ban_user_menu(update, context):
     await q.edit_message_text(
         "🚫 <b>BAN AT</b>\n\nYasaklanacak kullanıcı ID'sini yaz:",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_panel", color="danger")]]), parse_mode="HTML")
-
 
 async def unban_user_menu(update, context):
     q = update.callback_query; await q.answer()
@@ -1259,7 +1115,6 @@ async def unban_user_menu(update, context):
         "✅ <b>BAN KALDIR</b>\n\nID yaz:",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_panel", color="danger")]]), parse_mode="HTML")
 
-
 async def give_premium_menu(update, context):
     q = update.callback_query; await q.answer()
     if not is_owner(q.from_user.id): return
@@ -1267,7 +1122,6 @@ async def give_premium_menu(update, context):
     await q.edit_message_text(
         "💎 <b>PREMIUM VER</b>\n\nKullanıcı ID'sini yaz:",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_panel", color="danger")]]), parse_mode="HTML")
-
 
 async def premium_duration_menu(update, context, user_id):
     context.user_data["premium_target_id"] = user_id
@@ -1278,7 +1132,6 @@ async def premium_duration_menu(update, context, user_id):
     await update.message.reply_text(
         f"🎯 <b>Hedef:</b> <code>{html.escape(str(user_id))}</code>\n\nSüre seç:",
         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-
 
 async def execute_give_premium(update, context, days):
     q = update.callback_query; await q.answer()
@@ -1295,7 +1148,6 @@ async def execute_give_premium(update, context, days):
             f"✅ <code>{html.escape(str(target))}</code> → <b>{days} gün</b> premium verildi!",
             reply_markup=InlineKeyboardMarkup([[btn("Admin", "admin_panel", color="primary")]]), parse_mode="HTML")
     except Exception: pass
-
 
 async def admin_users_menu(update, context):
     q = update.callback_query; await q.answer()
@@ -1318,7 +1170,6 @@ async def admin_users_menu(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def admin_search_user_menu(update, context):
     q = update.callback_query; await q.answer()
     if not is_owner(q.from_user.id): return
@@ -1327,7 +1178,6 @@ async def admin_search_user_menu(update, context):
         "🔍 <b>KULLANICI ARA</b>\n\nID veya kullanıcı adı yaz:",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_users", color="danger")]]), parse_mode="HTML")
 
-
 async def admin_broadcast_menu(update, context):
     q = update.callback_query; await q.answer()
     if not is_owner(q.from_user.id): return
@@ -1335,7 +1185,6 @@ async def admin_broadcast_menu(update, context):
     await q.edit_message_text(
         "📢 <b>DUYURU GÖNDER</b>\n\nTüm kullanıcılara gönderilecek metni yaz:\n\n<i>HTML desteklenir.</i>",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_panel", color="danger")]]), parse_mode="HTML")
-
 
 async def admin_coupons_menu(update, context):
     q = update.callback_query; await q.answer()
@@ -1358,7 +1207,6 @@ async def admin_coupons_menu(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def admin_new_coupon_menu(update, context):
     q = update.callback_query; await q.answer()
     if not is_owner(q.from_user.id): return
@@ -1368,7 +1216,6 @@ async def admin_new_coupon_menu(update, context):
         "Format: <code>KOD GÜN ADET</code>\n"
         "Örnek: <code>WELCOME 7 100</code>",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", "admin_coupons", color="danger")]]), parse_mode="HTML")
-
 
 async def admin_audit_menu(update, context):
     q = update.callback_query; await q.answer()
@@ -1390,7 +1237,6 @@ async def admin_audit_menu(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def admin_backup(update, context):
     q = update.callback_query; await q.answer("📦 Hazırlanıyor...")
     if not is_owner(q.from_user.id): return
@@ -1407,7 +1253,6 @@ async def admin_backup(update, context):
         zip_path.unlink(missing_ok=True)
     except Exception as e:
         await context.bot.send_message(q.from_user.id, f"❌ Hata: {e}")
-
 
 async def my_bots(update, context):
     q = update.callback_query
@@ -1449,7 +1294,6 @@ async def my_bots(update, context):
     try: await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def restart_bot_callback(update, context):
     q = update.callback_query
     pk = q.data.replace("restart_", "")
@@ -1461,7 +1305,6 @@ async def restart_bot_callback(update, context):
     try: await q.edit_message_text(t, reply_markup=InlineKeyboardMarkup([[btn("Botlarım", "my_bots", color="primary")]]), parse_mode="HTML")
     except Exception: pass
 
-
 async def delete_bot(update, context):
     q = update.callback_query
     pk = q.data.replace("del_", "")
@@ -1471,7 +1314,6 @@ async def delete_bot(update, context):
     if pk in running_procs: stop_bot_process(pk)
     try: await q.edit_message_text("🗑 <b>Bot silindi.</b>", reply_markup=InlineKeyboardMarkup([[btn("Botlarım", "my_bots", color="primary")]]), parse_mode="HTML")
     except Exception: pass
-
 
 async def zip_bot_callback(update, context):
     q = update.callback_query
@@ -1496,7 +1338,6 @@ async def zip_bot_callback(update, context):
         try: await context.bot.send_message(q.from_user.id, f"❌ Hata: {e}")
         except Exception: pass
 
-
 async def bot_env_menu(update, context):
     q = update.callback_query
     pk = q.data.replace("env_", "")
@@ -1515,7 +1356,6 @@ async def bot_env_menu(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def add_env_menu(update, context):
     q = update.callback_query
     pk = q.data.replace("addenv_", "")
@@ -1528,7 +1368,6 @@ async def add_env_menu(update, context):
         "Örnek: <code>API_KEY=abcdef123</code>",
         reply_markup=InlineKeyboardMarkup([[btn("Geri", f"env_{pk}", color="danger")]]), parse_mode="HTML")
 
-
 async def clear_env_callback(update, context):
     q = update.callback_query
     pk = q.data.replace("clearenv_", "")
@@ -1538,7 +1377,6 @@ async def clear_env_callback(update, context):
     if pk in global_state.get("active_bots", {}): global_state["active_bots"][pk]["env"] = {}
     save_state()
     await bot_env_menu(update, context)
-
 
 async def pip_menu(update, context):
     q = update.callback_query
@@ -1557,7 +1395,6 @@ async def pip_menu(update, context):
     )
     await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup([[btn("Geri", "back_start", color="danger")]]), parse_mode="HTML")
 
-
 def install_pip_bg(package, chat_id, context):
     try:
         subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", "-q", package], check=True)
@@ -1570,7 +1407,6 @@ def install_pip_bg(package, chat_id, context):
                 f"❌ <b>Yükleme başarısız</b>\n\n📦 <code>{package}</code>\n\n<i>Paket adını kontrol et.</i>",
                 parse_mode="HTML"), bot_loop)
 
-
 async def buy_premium(update, context):
     q = update.callback_query; await q.answer()
     kb = [[btn("1 Hafta — 15 ⭐", "premium_7", color="primary")],
@@ -1580,7 +1416,6 @@ async def buy_premium(update, context):
     await q.edit_message_text(
         "💎 <b>Premium Satın Al</b>\n\nSüre seç:",
         reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-
 
 async def handle_premium_purchase(update, context):
     q = update.callback_query; await q.answer()
@@ -1593,10 +1428,8 @@ async def handle_premium_purchase(update, context):
         f"premium_{uid}_{days}", "", "XTR",
         [{"label": "Premium", "amount": stars}])
 
-
 async def pre_checkout(update, context):
     await update.pre_checkout_query.answer(ok=True)
-
 
 async def successful_payment(update, context):
     msg = update.message
@@ -1615,7 +1448,6 @@ async def successful_payment(update, context):
         "✨ İyi kullanımlar!",
         reply_markup=InlineKeyboardMarkup([[btn("Ana Menü", "back_start", color="success")]]),
         parse_mode="HTML")
-
 
 async def log_view(update, context):
     q = update.callback_query
@@ -1643,7 +1475,6 @@ async def log_view(update, context):
     try: await q.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
     except Exception: pass
 
-
 async def copylog_callback(update, context):
     q = update.callback_query
     pk = q.data.replace("copylog_", "")
@@ -1653,7 +1484,6 @@ async def copylog_callback(update, context):
     except Exception: c = ""
     await context.bot.send_message(q.from_user.id,
         f"📋 <b>Log Kopyası</b>\n\n<code>{html.escape(c)}</code>", parse_mode="HTML")
-
 
 async def downloadlog_callback(update, context):
     q = update.callback_query
@@ -1670,7 +1500,6 @@ async def downloadlog_callback(update, context):
         try: tmp.unlink(missing_ok=True)
         except Exception: pass
 
-
 async def clear_log_callback(update, context):
     q = update.callback_query
     pk = q.data.replace("clearlog_", "")
@@ -1684,7 +1513,6 @@ async def clear_log_callback(update, context):
         "🧹 <b>Log temizlendi.</b>",
         reply_markup=InlineKeyboardMarkup([[btn("Botlarım", "my_bots", color="primary")]]), parse_mode="HTML")
     except Exception: pass
-
 
 async def broadcast_worker(user_ids, text, context):
     success = 0; fail = 0
@@ -1702,20 +1530,17 @@ async def broadcast_worker(user_ids, text, context):
             parse_mode="HTML")
     except Exception: pass
 
-
 async def ref_command_btn(update, context):
     q = update.callback_query
     await q.answer()
     fake_msg = type('obj', (object,), {'message': q.message})()
     await ref_command(fake_msg, context)
 
-
 async def trial_command_btn(update, context):
     q = update.callback_query
     await q.answer()
     fake_msg = type('obj', (object,), {'message': q.message})()
     await trial_command(fake_msg, context)
-
 
 async def handle_text_router(update, context):
     user = update.effective_user
@@ -1828,7 +1653,6 @@ async def handle_text_router(update, context):
     await update.message.reply_text(
         "ℹ️ <b>Menüyü açmak için:</b> /start", parse_mode="HTML")
 
-
 async def handle_document(update, context):
     user = update.effective_user
     if not user: return
@@ -1903,7 +1727,7 @@ async def handle_document(update, context):
         f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
         f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
         f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
-        f"🔑 <b>Token:</b> <code>{mask_token(token)}</code>"
+        f"🔑 <b>Token:</b> <code>{token}</code>" # Token açık
     )
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
@@ -1921,7 +1745,6 @@ async def handle_document(update, context):
         "⏳ Admin onayı bekleniyor...\n"
         "🔔 Onaylanınca bilgilendirileceksin.", parse_mode="HTML")
 
-
 async def _replace_msg(q, text):
     if q.message and q.message.caption is not None:
         try:
@@ -1929,7 +1752,6 @@ async def _replace_msg(q, text):
         except Exception: pass
     try: await q.edit_message_text(text, reply_markup=None, parse_mode="HTML")
     except Exception: pass
-
 
 async def handle_admin_approval(update, context):
     q = update.callback_query
@@ -1986,7 +1808,6 @@ async def handle_admin_approval(update, context):
         await _replace_msg(q, f"❌ {html.escape(req['file_name'])}")
         del PENDING_APPROVALS[rid]
 
-
 def apply_approved_bot_update(target_pk, new_token, new_code, new_bname, new_b_username, new_f_name, u_fullname, uid):
     existing = running_procs.get(target_pk) or global_state.get("active_bots", {}).get(target_pk) or {}
     final_token = new_token if new_token != "Bulunamadı" else existing.get("token", "")
@@ -1997,7 +1818,6 @@ def apply_approved_bot_update(target_pk, new_token, new_code, new_bname, new_b_u
                               new_f_name or existing.get("file_name", "bot.py"),
                               u_fullname or existing.get("user_fullname", ""), proc_key=target_pk)
 
-
 def restore_bots():
     for pk, info in global_state.get("active_bots", {}).items():
         try:
@@ -2006,15 +1826,6 @@ def restore_bots():
                                 info.get("user_fullname", ""), proc_key=pk,
                                 env_vars=info.get("env", {}))
         except Exception: pass
-
-
-def run_async_loop(loop):
-    asyncio.set_event_loop(loop)
-    loop.run_until_complete(application.initialize())
-    loop.run_until_complete(application.start())
-    restore_bots()
-    loop.run_forever()
-
 
 application.add_handler(CommandHandler("start", start_command))
 application.add_handler(CommandHandler("yardim", help_menu))
@@ -2081,15 +1892,16 @@ application.add_handler(MessageHandler(filters.Document.ALL, handle_document))
 application.add_handler(PreCheckoutQueryHandler(pre_checkout))
 application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
 
-
+# --- RENDER İÇİN SAF POLLING BAŞLATICI ---
 if __name__ == "__main__":
-    bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
-    bot_thread.start()
-    time.sleep(2)
-    logger.info("🚀 Webhook kuruluyor...")
-    logger.info(f"🌐 URL: {PUBLIC_URL}")
-    force_delete_webhook()
-    time.sleep(1)
-    setup_webhook()
-    logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
-    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)
+    # Flask ve waitress yok. Bot direkt Render'ın içinde polling ile çalışacak.
+    logger.info("🚀 Polling modu başlatılıyor...")
+    
+    # Eski webhook'u temizle ki çakışmasın
+    try:
+        requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook", timeout=5)
+    except:
+        pass
+
+    # Bot'u çalıştır
+    application.run_polling(drop_pending_updates=True)
