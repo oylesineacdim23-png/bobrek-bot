@@ -1955,7 +1955,7 @@ threading.Thread(target=auto_install_for_premium,
 tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
 token = tm.group(1) if tm else "Bulunamadı"
 buname = "yok"
-    if token != "Bulunamadı":
+if token != "Bulunamadı":
         try:
             me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
             if me.get("ok"): buname = me["result"].get("username", "yok")
@@ -2166,4 +2166,4 @@ if __name__ == "__main__":
     time.sleep(1)
     setup_webhook()
     logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
-    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)
+    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)  
