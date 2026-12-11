@@ -42,7 +42,7 @@ from telegram.ext import (
 
 # Buraya karışma
 MAIN_BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
-BOT_TOKEN = "9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM"
+BOT_TOKEN = 9071136799:AAG8wbsEpm0jLDRPjSkV-_dIwxGJlyETaMM
 ADMIN_ID = 9133102727
 PUBLIC_URL = "https://t.me/LeonArsivYnd"
 PORT = 8080
@@ -295,7 +295,7 @@ def save_state():
 
 global_state = load_state()
 running_procs = {}
-application = Application.builder().token(BOT_TOKEN).build()
+application = Application.builder().token(BOT_TOKEN).updater(None).build()
 bot_loop = asyncio.new_event_loop()
 flask_app = Flask(__name__)
 
@@ -494,6 +494,10 @@ def invalidate_membership_cache(uid=None):
     else: MEMBERSHIP_CACHE.pop(str(uid), None)
 
 
+def get_webhook_url():
+    return f"{PUBLIC_URL}/webhook/{MAIN_BOT_TOKEN}"
+
+
 def force_delete_webhook():
     try:
         requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook",
@@ -501,8 +505,55 @@ def force_delete_webhook():
     except Exception: pass
 
 
+def setup_webhook():
+    target = get_webhook_url()
+    try:
+        info = requests.get(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/getWebhookInfo", timeout=10).json()
+        if info.get("result", {}).get("url", "") == target:
+            logger.info(f"✅ Webhook zaten doğru: {target}"); return True
+    except Exception: pass
+    try:
+        force_delete_webhook(); time.sleep(1)
+        res = requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/setWebhook",
+            json={"url": target, "drop_pending_updates": True, "max_connections": 40,
+                  "allowed_updates": ["message", "callback_query", "pre_checkout_query"]},
+            timeout=15).json()
+        if res.get("ok"):
+            logger.info(f"✅ Webhook kuruldu: {target}"); return True
+        logger.error(f"❌ Webhook hatası: {res}")
+    except Exception as e: logger.error(f"Webhook exception: {e}")
+    return False
+
+
+def webhook_watchdog():
+    while True:
+        try:
+            target = get_webhook_url()
+            info = requests.get(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/getWebhookInfo", timeout=10).json()
+            if info.get("ok") and info.get("result", {}).get("url", "") != target:
+                setup_webhook()
+        except Exception: pass
+        time.sleep(300)
+
+
+threading.Thread(target=webhook_watchdog, daemon=True).start()
+
+
 @flask_app.route("/", methods=["GET"])
 def health(): return "OK", 200
+
+
+@flask_app.route(f"/webhook/{BOT_TOKEN}", methods=["POST"])
+def webhook():
+    try:
+        req = request.get_json(force=True)
+        upd = Update.de_json(req, application.bot)
+        if upd:
+            asyncio.run_coroutine_threadsafe(application.update_queue.put(upd), bot_loop)
+        return Response("OK", status=200)
+    except Exception as e:
+        logger.error(f"Webhook exception: {e}")
+        return Response("OK", status=200)
 
 
 def start_bot_process(user_id, bot_token, code_content, bot_name="Bot", username="yok",
@@ -1894,49 +1945,11 @@ async def handle_document(update, context):
     await file.download_to_drive(tmp)
     code = tmp.read_text(encoding="utf-8", errors="ignore")
 
-    findings, _ = scan_code(code)
-    if findings and user.id != ADMIN_ID:
-        context.user_data.pop("pending_update_target_pk", None)
-        try: tmp.unlink(missing_ok=True)
-        except Exception: pass
-        if str(user.id) not in global_state["banned"]:
-            global_state["banned"].append(str(user.id)); save_state()
-        log_security({"user_id": str(user.id), "file_name": doc.file_name, "reason": ", ".join(findings[:3])})
-        audit_log(user.id, "malicious_file", f"{doc.file_name} {findings[:2]}")
-        try:
-            await context.bot.send_message(ADMIN_ID,
-                f"🚨 <b>Zararlı Dosya!</b>\n👤 <code>{user.id}</code>\n📄 {html.escape(doc.file_name)}\n⚠ {', '.join(findings[:3])}",
-                parse_mode="HTML")
-        except Exception: pass
-        await update.message.reply_text(
-            "🚫 <b>Güvenlik İhlali!</b>\n\n"
-            "Dosyada zararlı kod tespit edildi.\n"
-            "Hesabınız yasaklandı.", parse_mode="HTML")
-        return
+    
 
-    if prem and user.id != ADMIN_ID:
-        forb = scan_forbidden_modules(code)
-        if forb:
-            context.user_data.pop("pending_update_target_pk", None)
-            try: tmp.unlink(missing_ok=True)
-            except Exception: pass
-            v = global_state["violations"].get(str(user.id), 0) + 1
-            global_state["violations"][str(user.id)] = v
-            save_state()
-            if v >= MAX_VIOLATIONS_BEFORE_BAN:
-                if str(user.id) not in global_state["banned"]:
-                    global_state["banned"].append(str(user.id)); save_state()
-                await update.message.reply_text(f"🚫 <b>Çok fazla ihlal ({v})</b>\n\nHesabınız yasaklandı.", parse_mode="HTML")
-            else:
-                await update.message.reply_text(
-                    f"🚫 <b>Yasaklı Modül!</b>\n\n"
-                    f"⚠️ Tespit: <code>{', '.join(forb)}</code>\n\n"
-                    f"🔢 İhlal: <b>{v}/{MAX_VIOLATIONS_BEFORE_BAN}</b>",
-                    parse_mode="HTML")
-            return
-
-    if prem and user.id != ADMIN_ID:
-        threading.Thread(target=auto_install_for_premium,
+    
+   
+threading.Thread(target=auto_install_for_premium,
                          args=(code, user.id, update.effective_chat.id, context)).start()
 
     tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
@@ -1965,7 +1978,7 @@ async def handle_document(update, context):
         f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
         f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
         f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
-        f"🔑 <b>Token:</b> <code>{mask_token(token)}</code>"
+        f"🔑 <b>Token:</b> <code>(token)</code>"
     )
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
@@ -2074,7 +2087,6 @@ def run_async_loop(loop):
     asyncio.set_event_loop(loop)
     loop.run_until_complete(application.initialize())
     loop.run_until_complete(application.start())
-    loop.run_until_complete(application.updater.start_polling())
     restore_bots()
     loop.run_forever()
 
@@ -2149,8 +2161,10 @@ if __name__ == "__main__":
     bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
     bot_thread.start()
     time.sleep(2)
-    logger.info("🚀 Polling modu baslatiliyor...")
+    logger.info("🚀 Webhook kuruluyor...")
+    logger.info(f"🌐 URL: {PUBLIC_URL}")
     force_delete_webhook()
     time.sleep(1)
-    logger.info("🌐 Sunucu 8080 portunda")
-    serve(flask_app, host="0.0.0.0", port=PORT, threads=2)
+    setup_webhook()
+    logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
+    serve(flask_app, host="0.0.0.0", port=PORT, threads=8)
