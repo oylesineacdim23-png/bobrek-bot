@@ -1,0 +1,13 @@
+name: Render Bot Uyandirici
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # Her 5 dakikada bir çalışır
+  workflow_dispatch:
+
+jobs:
+  ping-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Botu Dürt (Ping)
+        run: curl -s https://bobrek-bot-1.onrender.com > /dev/null
