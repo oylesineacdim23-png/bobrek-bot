@@ -1884,18 +1884,30 @@ application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_pa
 
 if __name__ == "__main__":
     logger.info("🚀 Bot ve Web Sunucusu Başlatılıyor...")
-    try:
-        requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook", timeout=5)
-    except Exception: pass
     
+    # Eski webhook'u temizle
+    try:
+        requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook?drop_pending_updates=true", timeout=5)
+    except Exception:
+        pass
+    
+    # Botu ve asyncio döngüsünü başlat
     bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
     bot_thread.start()
     
-    # Polling başlat
-    threading.Thread(target=lambda: application.updater.start_polling(drop_pending_updates=True), daemon=True).start()
+    # Polling (Telegram'dan mesaj dinleme) işlemini başlat
+    def start_polling():
+        try:
+            application.updater.start_polling(drop_pending_updates=True)
+        except Exception as e:
+            logger.error(f"Polling Hatası: {e}")
+            
+    threading.Thread(target=start_polling, daemon=True).start()
     
+    # Render Web Service kapanmasın diye sahte bir web sitesi çalıştır
     @flask_app.route("/")
-    def home(): return "Bot Calisiyor!"
+    def home():
+        return "Bot Aktif!"
     
-    logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
-    flask_app.run(host="0.0.0.0", port=PORT)
+    logger.info(f"🌐 Render Portu {PORT} dinleniyor...")
+    flask_app.run(host="0.0.0.0", port=PORT, use_reloader=False)
