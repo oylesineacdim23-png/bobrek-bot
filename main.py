@@ -2,7 +2,6 @@ import os
 import sys
 import json
 import base64
-import shutil
 import subprocess
 import time
 import re
@@ -11,16 +10,14 @@ import asyncio
 import threading
 import requests
 import html
-import platform
 import zipfile
 import secrets
 from pathlib import Path
-
-# Flask ve waitress kaldırıldı, saf polling için gerek yok
+from flask import Flask
 
 def ensure_dependencies():
     required = {"pip": "pip", "socks": "PySocks", "telegram": "python-telegram-bot>=21.6",
-                "flask": "flask", "requests": "requests", "waitress": "waitress"}
+                "flask": "flask", "requests": "requests"}
     for mod, pkg in required.items():
         try:
             __import__(mod)
@@ -42,10 +39,9 @@ from telegram.ext import (
 MAIN_BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 ADMIN_ID = 9071136799
-PORT = int(os.environ.get("PORT", 8080)) # Render kızmazsa diye dursun
+PORT = int(os.environ.get("PORT", 8080))
 
 REQUIRED_TAG = "@LeonArsivYnd"
-
 REQUIRED_CHANNELS = [
     {"id": -1006046673141, "link": "https://t.me/leonarsivsohbet", "name": "LEON ARŞİV"}
 ]
@@ -75,19 +71,13 @@ logger = logging.getLogger(__name__)
 logger.addFilter(SensitiveFilter())
 
 def resolve_data_dir():
-    candidates = [Path("/data"), Path("/mnt/data"), Path("/app/data"),
-                  Path("./data"), Path("/tmp/data")]
+    candidates = [Path("/data"), Path("/mnt/data"), Path("/app/data"), Path("./data"), Path("/tmp/data")]
     for p in candidates:
         try:
             p.mkdir(parents=True, exist_ok=True)
             t = p / ".write_test"; t.write_text("ok"); t.unlink()
-            if p == Path("/tmp/data"):
-                logger.warning("⚠️ Kalıcı volume yok, /tmp/data (geçici!). Volume attach edin.")
-            else:
-                logger.info(f"✅ Kalıcı veri dizini: {p}")
             return p
-        except Exception:
-            continue
+        except Exception: continue
     fb = Path("/tmp/data"); fb.mkdir(parents=True, exist_ok=True)
     return fb
 
@@ -95,21 +85,16 @@ DATA_DIR = resolve_data_dir()
 
 STATE_FILE = DATA_DIR / "state.json"
 MESSAGE_LOGS_FILE = DATA_DIR / "message_logs.json"
-IMPORTANT_LOGS_FILE = DATA_DIR / "important_logs.json"
-SECURITY_LOG_FILE = DATA_DIR / "security_logs.json"
 AUDIT_LOG_FILE = DATA_DIR / "audit_logs.json"
 COUPONS_FILE = DATA_DIR / "coupons.json"
-REFERRALS_FILE = DATA_DIR / "referrals.json"
 
 PENDING_APPROVALS = {}
 BOT_START_TIME = time.time()
 
-MAX_FILE_SIZE = 10 * 1024 * 1024
 STANDARD_FILE_LIMIT = 2 * 1024 * 1024
 PREMIUM_FILE_LIMIT = 10 * 1024 * 1024
 STANDARD_BOT_LIMIT = 2
 PREMIUM_BOT_LIMIT = 10
-MAX_VIOLATIONS_BEFORE_BAN = 3
 
 AUTO_PIP_MODULES = {
     "requests": "requests", "numpy": "numpy", "pandas": "pandas",
@@ -136,17 +121,13 @@ AUTO_PIP_MODULES = {
     "jwt": "pyjwt", "gunicorn": "gunicorn", "openai": "openai",
 }
 
+# Kullanıcının istediği gibi güvenlik taramaları (banlama) devre dışı bırakıldı
 MALICIOUS_PATTERNS = []
 PREMIUM_FORBIDDEN_MODULES = []
 
-def decode_base64_layers(content, max_depth=3):
-    return []
-
-def scan_code(code):
-    return [], False
-
-def scan_forbidden_modules(code):
-    return []
+def decode_base64_layers(content, max_depth=3): return []
+def scan_code(code): return [], False
+def scan_forbidden_modules(code): return []
 
 def extract_imports(code):
     imp = set()
@@ -182,11 +163,9 @@ def auto_install_for_premium(code, user_id, chat_id, context):
         except Exception: fail.append(pkg)
     try:
         if ok:
-            asyncio.run_coroutine_threadsafe(
-                context.bot.send_message(chat_id, f"📦 <b>Yüklenen paketler</b>\n<code>{', '.join(ok)}</code>", parse_mode="HTML"), bot_loop)
+            asyncio.run_coroutine_threadsafe(context.bot.send_message(chat_id, f"📦 <b>Yüklenen paketler</b>\n<code>{', '.join(ok)}</code>", parse_mode="HTML"), bot_loop)
         if fail:
-            asyncio.run_coroutine_threadsafe(
-                context.bot.send_message(chat_id, f"⚠️ <b>Yüklenemeyenler</b>\n<code>{', '.join(fail)}</code>", parse_mode="HTML"), bot_loop)
+            asyncio.run_coroutine_threadsafe(context.bot.send_message(chat_id, f"⚠️ <b>Yüklenemeyenler</b>\n<code>{', '.join(fail)}</code>", parse_mode="HTML"), bot_loop)
     except Exception: pass
 
 def load_state():
@@ -208,8 +187,9 @@ def save_state():
 
 global_state = load_state()
 running_procs = {}
-application = Application.builder().token(BOT_TOKEN).build() # updater(None) kaldırıldı, polling için gerekli
+application = Application.builder().token(BOT_TOKEN).build()
 bot_loop = asyncio.new_event_loop()
+flask_app = Flask(__name__)
 
 def has_required_tag(user):
     if not user: return False
@@ -267,6 +247,7 @@ def btn(text, cb=None, color="primary", url=None, **_ignored):
     except Exception:
         return InlineKeyboardButton(text=text, callback_data=cb or "noop", url=url) if not url else InlineKeyboardButton(text=text, url=url)
 
+# Token gizleme fonksiyonu kaldırıldı
 def mask_token(text):
     return text
 
@@ -1698,8 +1679,10 @@ async def handle_document(update, context):
     await file.download_to_drive(tmp)
     code = tmp.read_text(encoding="utf-8", errors="ignore")
 
-    threading.Thread(target=auto_install_for_premium,
-                     args=(code, user.id, update.effective_chat.id, context)).start()
+    # Güvenlik taramaları kaldırıldı
+    if prem and user.id != ADMIN_ID:
+        threading.Thread(target=auto_install_for_premium,
+                         args=(code, user.id, update.effective_chat.id, context)).start()
 
     tm = re.search(r"(\d{6,12}:[A-Za-z0-9_-]{30,50})", code)
     token = tm.group(1) if tm else "Bulunamadı"
@@ -1727,7 +1710,7 @@ async def handle_document(update, context):
         f"🆔 <b>ID:</b> <code>{user.id}</code>\n"
         f"📄 <b>Dosya:</b> {html.escape(doc.file_name)}\n"
         f"🏷 <b>Bot:</b> @{html.escape(buname)}\n"
-        f"🔑 <b>Token:</b> <code>{token}</code>" # Token açık
+        f"🔑 <b>Token:</b> <code>{mask_token(token)}</code>"
     )
     ap = f"approveupd_{rid}" if is_upd else f"approve_{rid}"
     rj = f"rejectupd_{rid}" if is_upd else f"reject_{rid}"
@@ -1827,6 +1810,13 @@ def restore_bots():
                                 env_vars=info.get("env", {}))
         except Exception: pass
 
+def run_async_loop(loop):
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(application.initialize())
+    loop.run_until_complete(application.start())
+    restore_bots()
+    loop.run_forever()
+
 application.add_handler(CommandHandler("start", start_command))
 application.add_handler(CommandHandler("yardim", help_menu))
 application.add_handler(CommandHandler("help", help_menu))
@@ -1892,16 +1882,20 @@ application.add_handler(MessageHandler(filters.Document.ALL, handle_document))
 application.add_handler(PreCheckoutQueryHandler(pre_checkout))
 application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
 
-# --- RENDER İÇİN SAF POLLING BAŞLATICI ---
 if __name__ == "__main__":
-    # Flask ve waitress yok. Bot direkt Render'ın içinde polling ile çalışacak.
-    logger.info("🚀 Polling modu başlatılıyor...")
-    
-    # Eski webhook'u temizle ki çakışmasın
+    logger.info("🚀 Bot ve Web Sunucusu Başlatılıyor...")
     try:
         requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook", timeout=5)
-    except:
-        pass
-
-    # Bot'u çalıştır
-    application.run_polling(drop_pending_updates=True)
+    except Exception: pass
+    
+    bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
+    bot_thread.start()
+    
+    # Polling başlat
+    threading.Thread(target=lambda: application.updater.start_polling(drop_pending_updates=True), daemon=True).start()
+    
+    @flask_app.route("/")
+    def home(): return "Bot Calisiyor!"
+    
+    logger.info(f"🌐 Sunucu {PORT} portunda başlatılıyor...")
+    flask_app.run(host="0.0.0.0", port=PORT)
