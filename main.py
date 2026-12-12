@@ -1864,26 +1864,29 @@ application.add_handler(PreCheckoutQueryHandler(pre_checkout))
 application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
 
 if __name__ == "__main__":
-    logger.info("🚀 Bot ve Web Sunucusu Başlatılıyor...")
+    logger.info("🚀 Bot Başlatılıyor...")
+    
+    # Eski webhook'u sil
     try:
         requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook?drop_pending_updates=true", timeout=5)
     except Exception:
         pass
     
-    bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
+    # Botu kesin olarak başlat
+    def run_bot():
+        try:
+            application.run_polling(drop_pending_updates=True)
+        except Exception as e:
+            logger.error(f"Bot Hatası: {e}")
+            
+    # Botu ayrı bir thread'de başlat
+    bot_thread = threading.Thread(target=run_bot, daemon=True)
     bot_thread.start()
     
-    def start_polling():
-        try:
-            application.updater.start_polling(drop_pending_updates=True)
-        except Exception as e:
-            logger.error(f"Polling Hatası: {e}")
-            
-    threading.Thread(target=start_polling, daemon=True).start()
-    
+    # Flask'ı Render için çalıştır (Kapanmasın diye)
     @flask_app.route("/")
     def home():
         return "Bot Aktif!"
     
-    logger.info(f"🌐 Render Portu {PORT} dinleniyor...")
+    logger.info(f"🌐 Web Sunucusu {PORT} portunda.")
     flask_app.run(host="0.0.0.0", port=PORT, use_reloader=False)
