@@ -22,9 +22,9 @@ from telegram.ext import (
 )
 
 # Set these in Render -> Environment. Never put real tokens in GitHub.
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip() or os.environ.get("MAIN_BOT_TOKEN", "").strip()
-MAIN_BOT_TOKEN = os.environ.get("MAIN_BOT_TOKEN", "").strip() or BOT_TOKEN
-ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))
+BOT_TOKEN = os.environ.get("9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk", "").strip() or os.environ.get("MAIN_BOT_TOKEN", "").strip()
+MAIN_BOT_TOKEN = os.environ.get("9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk", "").strip() or BOT_TOKEN
+ADMIN_ID = int(os.environ.get("9133102727", "0"))
 PORT = int(os.environ.get("PORT", "8080"))
 MAX_TOTAL_BOTS = int(os.environ.get("MAX_TOTAL_BOTS", "20"))
 if not BOT_TOKEN:
