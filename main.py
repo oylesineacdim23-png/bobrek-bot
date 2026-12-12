@@ -1,7 +1,6 @@
 import os
 import sys
 import json
-import base64
 import subprocess
 import time
 import re
@@ -35,7 +34,6 @@ from telegram.ext import (
     MessageHandler, filters, ContextTypes, PreCheckoutQueryHandler
 )
 
-# Buraya karışma
 MAIN_BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 BOT_TOKEN = "9071136799:AAGhF3gasyR0zvDR3IuTkZwV0zgcSd507Lk"
 ADMIN_ID = 9071136799
@@ -56,14 +54,6 @@ REFERRAL_BONUS_DAYS = 3
 
 class SensitiveFilter(logging.Filter):
     def filter(self, record):
-        try:
-            msg = record.getMessage()
-            msg = msg.replace(MAIN_BOT_TOKEN, "GIZLENDI")
-            msg = re.sub(r'\b(\d{6,12}):[A-Za-z0-9_-]{30,50}\b', r'\1:GIZLENDI', msg)
-            record.msg = msg
-            record.args = ()
-        except Exception:
-            pass
         return True
 
 logging.basicConfig(format='%(asctime)s - %(levelname)s - %(message)s', level=logging.INFO)
@@ -120,14 +110,6 @@ AUTO_PIP_MODULES = {
     "pyautogui": "pyautogui", "jinja2": "jinja2", "bcrypt": "bcrypt",
     "jwt": "pyjwt", "gunicorn": "gunicorn", "openai": "openai",
 }
-
-# Kullanıcının istediği gibi güvenlik taramaları (banlama) devre dışı bırakıldı
-MALICIOUS_PATTERNS = []
-PREMIUM_FORBIDDEN_MODULES = []
-
-def decode_base64_layers(content, max_depth=3): return []
-def scan_code(code): return [], False
-def scan_forbidden_modules(code): return []
 
 def extract_imports(code):
     imp = set()
@@ -247,7 +229,6 @@ def btn(text, cb=None, color="primary", url=None, **_ignored):
     except Exception:
         return InlineKeyboardButton(text=text, callback_data=cb or "noop", url=url) if not url else InlineKeyboardButton(text=text, url=url)
 
-# Token gizleme fonksiyonu kaldırıldı
 def mask_token(text):
     return text
 
@@ -1679,7 +1660,7 @@ async def handle_document(update, context):
     await file.download_to_drive(tmp)
     code = tmp.read_text(encoding="utf-8", errors="ignore")
 
-    # Güvenlik taramaları kaldırıldı
+    # Güvenlik taraması kaldırıldı, direkt onaya düşecek
     if prem and user.id != ADMIN_ID:
         threading.Thread(target=auto_install_for_premium,
                          args=(code, user.id, update.effective_chat.id, context)).start()
@@ -1884,18 +1865,14 @@ application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_pa
 
 if __name__ == "__main__":
     logger.info("🚀 Bot ve Web Sunucusu Başlatılıyor...")
-    
-    # Eski webhook'u temizle
     try:
         requests.post(f"https://api.telegram.org/bot{MAIN_BOT_TOKEN}/deleteWebhook?drop_pending_updates=true", timeout=5)
     except Exception:
         pass
     
-    # Botu ve asyncio döngüsünü başlat
     bot_thread = threading.Thread(target=run_async_loop, args=(bot_loop,), daemon=True)
     bot_thread.start()
     
-    # Polling (Telegram'dan mesaj dinleme) işlemini başlat
     def start_polling():
         try:
             application.updater.start_polling(drop_pending_updates=True)
@@ -1904,7 +1881,6 @@ if __name__ == "__main__":
             
     threading.Thread(target=start_polling, daemon=True).start()
     
-    # Render Web Service kapanmasın diye sahte bir web sitesi çalıştır
     @flask_app.route("/")
     def home():
         return "Bot Aktif!"
